@@ -70,7 +70,32 @@ conversionRouter.post('/convert', async (req, res) => {
 
     // Check if PDF was generated successfully
     if (!fs.existsSync(inputPdfFileName)) {
-      throw new Error('PDF file was not generated. Please check your LaTeX syntax.');
+      // Try to read the log file for detailed error information
+      const logFileName = `${tempDir}/${id}/document.log`;
+      let errorDetail = 'Please check your LaTeX syntax.';
+
+      if (fs.existsSync(logFileName)) {
+        try {
+          const logContent = await fsPromises.readFile(logFileName, 'utf8');
+          // Extract key error lines from the log
+          const errorLines = logContent.split('\n').filter(line =>
+            line.includes('! LaTeX Error') ||
+            line.includes('! Error') ||
+            line.includes('not found') ||
+            line.includes('Fatal error')
+          ).slice(0, 5); // Limit to first 5 error lines
+
+          if (errorLines.length > 0) {
+            errorDetail = errorLines.join('\n');
+          }
+        } catch (logError) {
+          // If we can't read the log, use generic message
+        }
+      }
+
+      await cleanupTempFilesAsync(id);
+      res.end(JSON.stringify({ error: `PDF compilation failed. ${errorDetail}` }));
+      return;
     }
 
     // Copy the PDF to the output directory
