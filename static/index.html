@@ -4,13 +4,13 @@
         <!-- Required meta tags -->
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-        <meta name="description" content="Convert LaTeX math equations to PNG/JPG/SVG images, with transparent backgrounds and perfect LaTeX rendering">
+        <meta name="description" content="Convert LaTeX documents (resumes, papers, etc.) to PDF files with perfect LaTeX rendering">
         <!-- Bootstrap CSS -->
         <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.4.1/css/bootstrap.min.css" integrity="sha384-Vkoo8x4CGsO3+Hhxv8T/Q5PaXtkKtu6ug5TOeNV6gBiFeWPGFN9MuhOf23Q9Ifjh" crossorigin="anonymous">
         <link rel="stylesheet" href="custom.css">
         <script src="https://code.jquery.com/jquery-3.3.1.min.js" integrity="sha256-FgpCb/KJQlLNfOu91ta32o/NMZxltwRo8QtmkMRdAu8=" crossorigin="anonymous"></script>
         <script src="latex2image-client.js"></script>
-        <title>LaTeX to image converter</title>
+        <title>LaTeX to PDF converter</title>
     </head>
     <body>
         <nav class="navbar navbar-light bg-light">
@@ -19,9 +19,9 @@
             </div>
         </nav>
         <div class="container">
-            <h3>Convert LaTeX math equations to PNG/JPG/SVG images</h3>
-            <p>LaTeX2Image allows LaTeX math equations to be exported directly to multiple image formats, and saved for use in other documents.<br>
-                Enter in a LaTeX math equation and click &ldquo;Convert&rdquo;. For a sample expression, click &ldquo;Show Example&rdquo;. <a href="https://github.com/joeraut/latex2image-web" target="_blank">Source code available on GitHub</a>.
+            <h3>Convert LaTeX documents to PDF</h3>
+            <p>Convert complete LaTeX documents (resumes, papers, etc.) to PDF files with perfect rendering.<br>
+                Paste your complete LaTeX document or upload a .tex file, then click &ldquo;Convert to PDF&rdquo;. For a sample, click &ldquo;Show Example&rdquo;. <a href="https://github.com/joeraut/latex2image-web" target="_blank">Source code available on GitHub</a>.
             </p>
         </div>
         <div class="container">
@@ -29,48 +29,16 @@
                 <form>
                     <div class="card-body">
                         <div class="form-group">
-                            <textarea class="form-control" id="latexInputTextArea" placeholder="Enter LaTeX math equation" rows="5"></textarea>
-                        </div>
-                        <div class="form-row">
-                            <div class="col-sm-6">
-                                <div class="form-group">
-                                    <label for="outputFormatSelect">Image format</label>
-                                    <select class="form-control" id="outputFormatSelect">
-                                        <option selected>PNG</option>
-                                        <option>JPG</option>
-                                        <option>SVG</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="col-sm-6">
-                                <div class="form-group">
-                                    <label for="outputScaleSelect">Scale</label>
-                                    <select class="form-control" id="outputScaleSelect">
-                                        <option>10%</option>
-                                        <option>25%</option>
-                                        <option>50%</option>
-                                        <option>75%</option>
-                                        <option>100%</option>
-                                        <option selected>125%</option>
-                                        <option>150%</option>
-                                        <option>200%</option>
-                                        <option>500%</option>
-                                        <option>1000%</option>
-                                    </select>
-                                </div>
-                            </div>
+                            <label for="latexFileInput">Upload .tex file (optional)</label>
+                            <input type="file" class="form-control-file" id="latexFileInput" accept=".tex">
+                            <small class="form-text text-muted">Or paste your LaTeX document below</small>
                         </div>
                         <div class="form-group">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="autoAlignCheckbox" checked>
-                                <label class="form-check-label" for="autoAlignCheckbox">
-                                    Wrap input with <code>\begin{align*}</code> and <code>\end{align*}</code> automatically
-                                </label>
-                            </div>
+                            <textarea class="form-control" id="latexInputTextArea" placeholder="Paste complete LaTeX document here (including \documentclass, \begin{document}, etc.)" rows="15"></textarea>
                         </div>
                         <button class="btn btn-primary" type="button" id="convertButton">
                             <span class="spinner-grow spinner-grow-sm d-none" role="status" aria-hidden="true" id="convertSpinner"></span>
-                            <span id="convertButtonText">Convert</span>
+                            <span id="convertButtonText">Convert to PDF</span>
                         </button>
                         &nbsp;&nbsp;
                         <button class="btn btn-info" type="button" id="exampleButton">
@@ -84,9 +52,9 @@
         <div class="container initiallyHidden" id="result">
             <div class="card initiallyHidden" id="resultCard">
                 <div class="card-body">
-                    <img id="resultImage" />
-                    <br><br>
-                    <a href="#" class="btn btn-primary" role="button" id="downloadButton" target="_blank" download>Save Image</a>
+                    <h5>PDF Generated Successfully!</h5>
+                    <p>Your LaTeX document has been converted to PDF.</p>
+                    <a href="#" class="btn btn-primary btn-lg" role="button" id="downloadButton" target="_blank" download>Download PDF</a>
                 </div>
             </div>
             <div class="alert alert-danger initiallyHidden" id="errorAlert"></div>

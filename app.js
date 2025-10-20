@@ -4,7 +4,6 @@ const shell = require('shelljs');
 const express = require('express');
 const promiseRouter = require('express-promise-router');
 const queue = require('express-queue');
-const sharp = require('sharp');
 const Promise = require('bluebird');
 
 const port = 3001;
@@ -14,25 +13,10 @@ const tempDir = 'temp';
 const outputDir = 'output';
 const httpOutputDir = 'output';
 
-// Checklist of valid formats from the frontend, to verify form values are correct
-const validFormats = ['SVG', 'PNG', 'JPG'];
+// Note: No longer using validFormats or scaleMap as we're generating PDFs only
 
-// Maps scales received from the frontend into values appropriate for LaTeX
-const scaleMap = {
-  '10%': '0.1',
-  '25%': '0.25',
-  '50%': '0.5',
-  '75%': '0.75',
-  '100%': '1.0',
-  '125%': '1.25',
-  '150%': '1.5',
-  '200%': '2.0',
-  '500%': '5.0',
-  '1000%': '10.0'
-};
-
-// Unsupported commands we will error on
-const unsupportedCommands = ['\\usepackage', '\\input', '\\include', '\\write18', '\\immediate', '\\verbatiminput'];
+// Security: Still block dangerous commands that could execute system commands
+const unsupportedCommands = ['\\write18', '\\immediate'];
 
 const app = express();
 
@@ -61,61 +45,45 @@ conversionRouter.post('/convert', async (req, res) => {
       return;
     }
 
-    if (!scaleMap[req.body.outputScale]) {
-      res.end(JSON.stringify({ error: 'Invalid scale.' }));
-      return;
-    }
-
-    if (!validFormats.includes(req.body.outputFormat)) {
-      res.end(JSON.stringify({ error: 'Invalid image format.' }));
-      return;
-    }
-
     const unsupportedCommandsPresent = unsupportedCommands.filter(cmd => req.body.latexInput.includes(cmd));
     if (unsupportedCommandsPresent.length > 0) {
       res.end(JSON.stringify({ error: `Unsupported command(s) found: ${unsupportedCommandsPresent.join(', ')}. Please remove them and try again.` }));
       return;
     }
 
-    const equation = req.body.latexInput.trim();
-    const fileFormat = req.body.outputFormat.toLowerCase();
-    const outputScale = scaleMap[req.body.outputScale];
+    const latexInput = req.body.latexInput.trim();
 
     // Generate and write the .tex file
     await fsPromises.mkdir(`${tempDir}/${id}`);
-    await fsPromises.writeFile(`${tempDir}/${id}/equation.tex`, getLatexTemplate(equation));
 
-    // Run the LaTeX compiler and generate a .svg file
-    await execAsync(getDockerCommand(id, outputScale));
+    // Check if input is a complete LaTeX document or just content to wrap
+    const isCompleteDocument = latexInput.includes('\\documentclass');
+    const texContent = isCompleteDocument ? latexInput : getLatexTemplate(latexInput);
 
-    const inputSvgFileName = `${tempDir}/${id}/equation.svg`;
-    const outputFileName = `${outputDir}/img-${id}.${fileFormat}`;
+    await fsPromises.writeFile(`${tempDir}/${id}/document.tex`, texContent);
 
-    // Return the SVG image, no further processing required
-    if (fileFormat === 'svg') {
-      await fsPromises.copyFile(inputSvgFileName, outputFileName);
+    // Run the LaTeX compiler and generate a PDF file
+    await execAsync(getDockerCommand(id));
 
-    // Convert to PNG
-    } else if (fileFormat === 'png') {
-      await sharp(inputSvgFileName, { density: 96 })
-        .toFile(outputFileName); // Sharp's PNG type is implicitly determined via the output file extension
+    const inputPdfFileName = `${tempDir}/${id}/document.pdf`;
+    const outputFileName = `${outputDir}/doc-${id}.pdf`;
 
-    // Convert to JPG
-    } else {
-      await sharp(inputSvgFileName, { density: 96 })
-        .flatten({ background: { r: 255, g: 255, b: 255 } }) // as JPG is not transparent, use a white background
-        .jpeg({ quality: 95 })
-        .toFile(outputFileName);
+    // Check if PDF was generated successfully
+    if (!fs.existsSync(inputPdfFileName)) {
+      throw new Error('PDF file was not generated. Please check your LaTeX syntax.');
     }
 
+    // Copy the PDF to the output directory
+    await fsPromises.copyFile(inputPdfFileName, outputFileName);
+
     await cleanupTempFilesAsync(id);
-    res.end(JSON.stringify({ imageURL: `${httpOutputDir}/img-${id}.${fileFormat}` }));
+    res.end(JSON.stringify({ pdfURL: `${httpOutputDir}/doc-${id}.pdf` }));
 
   // An exception occurred somewhere, return an error
   } catch (e) {
     console.error(e);
     await cleanupTempFilesAsync(id);
-    res.end(JSON.stringify({ error: 'Error converting LaTeX to image. Please ensure the input is valid.' }));
+    res.end(JSON.stringify({ error: 'Error converting LaTeX to PDF. Please ensure the input is valid.' }));
   }
 });
 
@@ -128,7 +96,7 @@ if (!fs.existsSync(outputDir)) {
 }
 
 // Start the server
-app.listen(port, () => console.log(`Latex2Image listening at http://localhost:${port}`));
+app.listen(port, () => console.log(`LaTeX to PDF converter listening at http://localhost:${port}`));
 
 //// Helper functions
 
@@ -148,19 +116,17 @@ function getLatexTemplate(equation) {
     \\end{document}`;
 }
 
-// Get the final command responsible for launching the Docker container and generating a svg file
-function getDockerCommand(id, output_scale) {
+// Get the final command responsible for launching the Docker container and generating a PDF file
+function getDockerCommand(id) {
   // Commands to run within the container
   const containerCmds = `
     # Prevent LaTeX from reading/writing files in parent directories
     echo 'openout_any = p\nopenin_any = p' > /tmp/texmf.cnf
     export TEXMFCNF='/tmp:'
 
-    # Compile .tex file to .dvi file. Timeout kills it after 5 seconds if held up
-    timeout 5 latex -no-shell-escape -interaction=nonstopmode -halt-on-error equation.tex
-
-    # Convert .dvi to .svg file. Timeout kills it after 5 seconds if held up
-    timeout 5 dvisvgm --no-fonts --scale=${output_scale} --exact equation.dvi`;
+    # Compile .tex file to .pdf file. Timeout kills it after 30 seconds if held up
+    # Using pdflatex instead of latex for direct PDF output
+    timeout 30 pdflatex -no-shell-escape -interaction=nonstopmode document.tex`;
 
   // Start the container in the appropriate directory and run commands within it.
   // Files in this directory will be accessible under /data within the container.
